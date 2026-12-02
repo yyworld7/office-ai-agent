@@ -192,7 +192,7 @@ Public NotInheritable Class VbaAutoRepairService
         Dim message = $"VBA 自动修复已连续 {RepairBatchSize} 次失败，代码仍未正常运行。" & vbCrLf & vbCrLf &
                       $"最后一次错误：{TruncateOneLine(lastError, 300)}" & vbCrLf & vbCrLf &
                       $"是否继续再自动修复 {RepairBatchSize} 次？" & vbCrLf &
-                      "选择“是”继续；选择“否”停止自动修复并保留当前结果。"
+                      "选择「是」继续；选择「否」停止自动修复并保留当前结果。"
         Dim choice = MessageBox.Show(message,
                                      "VBA 自动修复",
                                      MessageBoxButtons.YesNo,
