@@ -149,16 +149,38 @@ jobs:
           $installPath = & $vswhere -latest -products * -property installationPath
           $msbuild = Join-Path $installPath 'MSBuild\Current\Bin\MSBuild.exe'
 
-          # 定位 VS 自带的 VSTO OfficeTools targets（v18.0 / v17.0 …）。
-          $officeTools = Get-ChildItem -Path (Join-Path $installPath 'MSBuild\Microsoft\VisualStudio') `
-            -Directory -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -match '^v\d+\.\d+$' } |
-            Sort-Object Name -Descending |
-            ForEach-Object { Join-Path $_.FullName 'OfficeTools\Microsoft.VisualStudio.Tools.Office.targets' } |
-            Where-Object { Test-Path -LiteralPath $_ }
+          # 定位 VS 自带的 VSTO OfficeTools targets（路径随 VS 版本变化）。
+          # 已知候选先试，找不到再在 MSBuild 目录下有限深度搜索。
+          $candidates = @()
+          foreach ($rel in @(
+            'MSBuild\Microsoft\VisualStudio\v18.0\OfficeTools',
+            'MSBuild\Microsoft\VisualStudio\v17.0\OfficeTools',
+            'MSBuild\Microsoft\VisualStudio\v16.0\OfficeTools',
+            'MSBuild\Microsoft\VisualStudio\v15.0\OfficeTools')) {
+            $candidates += Join-Path $installPath $rel
+          }
+          $vsDir = Join-Path $installPath 'MSBuild\Microsoft\VisualStudio'
+          if (Test-Path -LiteralPath $vsDir) {
+            $candidates += Get-ChildItem -LiteralPath $vsDir -Directory |
+              Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'OfficeTools' }
+          }
+          $officeTools = $candidates |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_ 'Microsoft.VisualStudio.Tools.Office.targets') } |
+            Select-Object -First 1
+          if (-not $officeTools) {
+            $found = Get-ChildItem -LiteralPath (Join-Path $installPath 'MSBuild') `
+              -Recurse -Filter 'Microsoft.VisualStudio.Tools.Office.targets' -File -ErrorAction SilentlyContinue |
+              Select-Object -First 1
+            if ($found) { $officeTools = $found.DirectoryName }
+          }
           if (-not $officeTools) { throw "Microsoft.VisualStudio.Tools.Office.targets not found under $installPath" }
-          $vstoVersion = Split-Path (Split-Path (Split-Path $officeTools[0] -Parent) -Parent) -Leaf
-          Write-Host "VSTO OfficeTools targets: $($officeTools[0]) (version $vstoVersion)"
+          Write-Host "VSTO OfficeTools dir: $officeTools"
+
+          # 路径形如 ...\Microsoft\VisualStudio\v17.0\OfficeTools
+          $m = [regex]::Match($officeTools, '\\VisualStudio\\v(?<v>\d+\.\d+)\\')
+          if (-not $m.Success) { throw "Cannot derive VisualStudioVersion from $officeTools" }
+          $vstoVersion = $m.Groups['v'].Value
+          Write-Host "VSTO OfficeTools version: $vstoVersion"
 
           foreach ($proj in @('ExcelAi', 'WordAi', 'PowerPointAi')) {
             & $msbuild ".\$proj\$proj.vbproj" /t:Build /p:Configuration=Release /p:Platform=AnyCPU `
