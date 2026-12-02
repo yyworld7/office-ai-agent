@@ -120,6 +120,19 @@ jobs:
         shell: pwsh
         run: powershell -ExecutionPolicy Bypass -File .\scripts\ensure-vsto-temp-keys.ps1
 
+      # OfficeAgent.vdproj 的 ProjectOutput(Built) 条目按字面引用
+      # ..\ShareRibbon\obj\Debug\ShareRibbon.dll（本机开发常态，见 AuditInstallerInputs）；
+      # CI 只构建 Release，这里补一个 ShareRibbon Debug 构建生成该中间产物。
+      - name: Build ShareRibbon Debug intermediate output
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $installPath = & $vswhere -latest -products * -property installationPath
+          $msbuild = Join-Path $installPath 'MSBuild\Current\Bin\MSBuild.exe'
+          & $msbuild .\ShareRibbon\ShareRibbon.vbproj /t:Build /p:Configuration=Debug /p:Platform=AnyCPU /v:minimal /nologo
+          if ($LASTEXITCODE -ne 0) { throw "ShareRibbon Debug build failed with exit $LASTEXITCODE" }
+          if (-not (Test-Path .\ShareRibbon\obj\Debug\ShareRibbon.dll)) { throw 'obj\Debug\ShareRibbon.dll not produced' }
+
       - name: Build code projects (Release) and audit installer inputs
         shell: pwsh
         run: powershell -ExecutionPolicy Bypass -File .\scripts\build-installer-prep.ps1
