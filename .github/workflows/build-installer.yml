@@ -66,6 +66,18 @@ jobs:
               }
           }
 
+      # VSTO targets 的 VerifyClickOnceSigningSettings 等任务要加载
+      # Microsoft.VisualStudio.Tools.Applications.Hosting（VSTO Runtime 10.0），
+      # 只装 VS 工作负载不够，需要补装 Visual Studio 2010 Tools for Office Runtime。
+      - name: Install VSTO Runtime (vstor_redist)
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'vstor_redist.exe'
+          Invoke-WebRequest -Uri 'https://download.microsoft.com/download/5/d/2/5d24f8f8-efbb-4b63-aa33-3785e3104713/vstor_redist.exe' -OutFile $installer
+          $p = Start-Process -FilePath $installer -ArgumentList '/quiet', '/norestart' -Wait -PassThru -Verb RunAs
+          Write-Host "vstor_redist exit code: $($p.ExitCode)"
+          if ($p.ExitCode -notin 0, 3010, 1638, 1641) { throw "VSTO Runtime install failed with exit $($p.ExitCode)" }
+
       # .vdproj 需要 Microsoft Visual Studio Installer Projects 扩展（机器级 VSIX，需要提升权限）。
       # 安装结果由后面的 devenv 构建兜底验证：扩展缺失时 vdproj 构建会直接失败。
       - name: Install Visual Studio Installer Projects extension
