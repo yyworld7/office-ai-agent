@@ -1,4 +1,4 @@
-# Prepare Release code outputs and audit OfficeAgent.vdproj SourcePath inputs.
+﻿# Prepare Release code outputs and audit OfficeAgent.vdproj SourcePath inputs.
 # This does NOT build the MSI (.vdproj requires Visual Studio Installer Projects UI/devenv).
 #
 # Usage:

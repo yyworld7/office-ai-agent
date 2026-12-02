@@ -1,4 +1,4 @@
-# Ensure per-project VSTO TemporaryKey.pfx exist for local Debug signing.
+﻿# Ensure per-project VSTO TemporaryKey.pfx exist for local Debug signing.
 # Does NOT use or create release/code-signing certificates.
 #
 #   powershell -File .\scripts\ensure-vsto-temp-keys.ps1
