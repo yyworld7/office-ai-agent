@@ -184,6 +184,15 @@ AI: 知道在 B 列计算，不需要再问
 - **开发环境**: Visual Studio Community 2022/2026 + VSTO 工作负载
 - **安装包构建**: `OfficeAgent/OfficeAgent.vdproj` 需要当前 Visual Studio 实例安装 `Microsoft Visual Studio Installer Projects` 扩展
 
+> **关于 Office 2007/2010**：本插件编译期引用的是 Office 2013 版 PIA
+> （`MicrosoftOfficeCore` 15.0），Office 2007 只提供 12.0 版类型库，运行时会因
+> 类型库不匹配而拒绝加载加载项。装在 Office 2007 上会看到加载项被禁用或
+> 类型库错误——请改用 Office 2013 及以上版本。
+>
+> 装完后如果 Office 报「未能找到文件 …\ExcelAi.vsto」，说明安装包里缺少
+> VSTO 的 ClickOnce 部署清单。它由 `Microsoft.VisualStudio.Tools.Office.targets`
+> 的 `VisualStudioForApplicationsBuild` 目标生成，必须随安装包一起分发。
+
 ### 用户安装
 
 1. 关闭正在运行的 Word、Excel、PowerPoint 和 WPS。
