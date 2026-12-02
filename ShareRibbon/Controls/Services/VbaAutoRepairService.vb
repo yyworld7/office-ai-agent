@@ -185,6 +185,9 @@ Public NotInheritable Class VbaAutoRepairService
         Finally
             EndRepair()
         End Try
+
+        ' 不可达：While True 内所有路径都已 Return；补一个返回让 BC42105 安静。
+        Return result
     End Function
 
     ''' <summary>超过一批次后的用户确认：继续再修 RepairBatchSize 次，或停止。</summary>
