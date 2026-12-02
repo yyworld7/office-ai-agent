@@ -1,0 +1,132 @@
+# 构建 OfficeAgent.msi 安装包。
+#
+# 依据 README「从源码构建」与 docs/VS2026-InstallerProjects.md：
+#   1. NuGet 还原（packages.config 风格，需要 nuget.exe）；
+#   2. scripts/build-installer-prep.ps1 生成 Release 代码并审计 .vdproj SourcePath；
+#   3. 用带 Microsoft Visual Studio Installer Projects 扩展的 devenv 构建 OfficeAgent.vdproj；
+#   4. 上传 MSI 为构建产物（artifact）。
+#
+# 说明：
+#   - VSTO 清单签名使用 scripts/ensure-vsto-temp-keys.ps1 生成的临时证书（与本地开发一致）；
+#     正式对外发布的 MSI 仍应按 README 用 build/SignArtifacts.ps1 与正式证书重新签名。
+#   - runner 镜像默认缺 VSTO 工作负载与 Installer Projects 扩展，本工作流自行补齐。
+name: build-installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master, main]
+    paths:
+      - 'ShareRibbon/**'
+      - 'ExcelAi/**'
+      - 'WordAi/**'
+      - 'PowerPointAi/**'
+      - 'OfficeAgent/**'
+      - 'scripts/**'
+      - 'build/**'
+      - '.github/workflows/build-installer.yml'
+
+jobs:
+  msi:
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Locate Visual Studio
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $installPath = & $vswhere -latest -products * -property installationPath
+          if (-not $installPath) { throw "Visual Studio instance not found" }
+          Write-Host "Visual Studio: $installPath"
+          "VS_INSTALL_PATH=$installPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # VSTO 构建任务（Office/SharePoint build tools）与 .NET Framework 4.7.2 目标包在
+      # runner 镜像里默认不全，用 VS 安装器补齐；已装过的组件会自动跳过。
+      - name: Install VSTO build workload and .NET Framework 4.7.2 targeting pack
+        shell: pwsh
+        run: |
+          $setup = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
+          if (-not (Test-Path $setup)) { throw "Visual Studio setup.exe not found" }
+          $args = @(
+            'modify', '--installPath', $env:VS_INSTALL_PATH,
+            '--add', 'Microsoft.VisualStudio.Workload.OfficeBuildTools',
+            '--add', 'Microsoft.Net.Component.4.7.2.TargetingPack',
+            '--quiet', '--norestart', '--nocache'
+          )
+          $proc = Start-Process -FilePath $setup -ArgumentList $args -Wait -PassThru
+          Write-Host "VS setup exit code: $($proc.ExitCode)"
+          if ($proc.ExitCode -notin 0, 3010, 1641) { throw "VS workload install failed with exit $($proc.ExitCode)" }
+
+      # .vdproj 需要 Microsoft Visual Studio Installer Projects 扩展。
+      # 安装结果由后面的 devenv 构建兜底验证：扩展缺失时 vdproj 构建会直接失败。
+      - name: Install Visual Studio Installer Projects extension
+        shell: pwsh
+        run: |
+          $downloadDir = Join-Path $env:RUNNER_TEMP 'vsix'
+          New-Item -ItemType Directory -Force -Path $downloadDir | Out-Null
+          $vsix = Join-Path $downloadDir 'InstallerProjects.vsix'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          # marketplace 的 vspackage 端点返回 gzip 压缩的 VSIX，按魔数判断后解压
+          Invoke-WebRequest -Uri 'https://marketplace.visualstudio.com/_apis/public/gallery/publishers/VisualStudioClient/vsextensions/MicrosoftVisualStudio2022InstallerProjects/latest/vspackage' -OutFile $vsix -UserAgent 'Mozilla/5.0'
+          $bytes = [IO.File]::ReadAllBytes($vsix)
+          if ($bytes[0] -eq 0x1F -and $bytes[1] -eq 0x8B) {
+            $inStream = New-Object IO.MemoryStream(, $bytes)
+            $gzip = New-Object IO.Compression.GzipStream($inStream, [IO.Compression.CompressionMode]::Decompress)
+            $out = New-Object IO.MemoryStream
+            $gzip.CopyTo($out)
+            [IO.File]::WriteAllBytes($vsix, $out.ToArray())
+          }
+          $vsixInstaller = Join-Path $env:VS_INSTALL_PATH 'Common7\IDE\VSIXInstaller.exe'
+          if (-not (Test-Path $vsixInstaller)) { throw "VSIXInstaller.exe not found at $vsixInstaller" }
+          $p = Start-Process -FilePath $vsixInstaller -ArgumentList @('/quiet', '/norepair', "`"$vsix`"") -Wait -PassThru
+          Write-Host "VSIXInstaller exit code: $($p.ExitCode)"
+          if ($p.ExitCode -notin 0, 1004, 1005, 2003, 2005) {
+            Write-Host "VSIX installer reported exit $($p.ExitCode); continuing — the vdproj build will verify."
+          }
+
+      - name: Restore NuGet packages
+        shell: pwsh
+        run: |
+          $nuget = Join-Path $env:RUNNER_TEMP 'nuget.exe'
+          Invoke-WebRequest -Uri 'https://dist.nuget.org/win-x86-commandline/latest/nuget.exe' -OutFile $nuget
+          & $nuget restore .\AiHelper.sln -PackagesDirectory .\packages -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw "nuget restore failed with exit $LASTEXITCODE" }
+
+      - name: Generate VSTO temporary signing keys
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File .\scripts\ensure-vsto-temp-keys.ps1
+
+      - name: Build code projects (Release) and audit installer inputs
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File .\scripts\build-installer-prep.ps1
+
+      - name: Build OfficeAgent.vdproj (MSI)
+        shell: pwsh
+        run: |
+          $devenv = Join-Path $env:VS_INSTALL_PATH 'Common7\IDE\devenv.com'
+          if (-not (Test-Path $devenv)) { throw "devenv.com not found at $devenv" }
+          & $devenv (Join-Path (Get-Location) 'OfficeAgent\OfficeAgent.vdproj') /Build Release
+          if ($LASTEXITCODE -ne 0) { throw "devenv build of OfficeAgent.vdproj failed with exit $LASTEXITCODE" }
+          Get-ChildItem -Recurse -Include *.msi, *.exe -Path .\OfficeAgent | Select-Object FullName, Length
+
+      - name: Collect installer outputs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path .\artifacts | Out-Null
+          Get-ChildItem -Recurse -Path .\OfficeAgent -Include *.msi, *.exe |
+            Where-Object { $_.FullName -notmatch '\\(Debug|obj)\\' } |
+            Copy-Item -Destination .\artifacts
+          if (-not (Get-ChildItem .\artifacts)) { throw 'No installer output found' }
+          Get-ChildItem .\artifacts
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OfficeAgent-installer
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14

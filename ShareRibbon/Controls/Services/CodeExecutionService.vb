@@ -1,4 +1,4 @@
-﻿' ShareRibbon\Controls\Services\CodeExecutionService.vb
+' ShareRibbon\Controls\Services\CodeExecutionService.vb
 ' 代码执行服务：VBA、JavaScript、Excel公式执行
 
 Imports System.Linq
@@ -335,9 +335,62 @@ Public Class CodeExecutionService
                     End If
                 End If
 
+                Dim attempt = RunVbaInTempModule(vbaCode)
+                If attempt.Success Then Return True
+
+                If attempt.VbProjectUnavailable Then
+                    ' 旧语义：取不到 VBProject 时静默失败（宿主的 GetVBProject 已有自己的提示）
+                    Return False
+                End If
+
+                If String.IsNullOrEmpty(attempt.ErrorMessage) Then
+                    ' 旧语义：找不到可执行过程只是警告，不算失败
+                    GlobalStatusStrip.ShowWarning(attempt.WarningMessage)
+                    Return True
+                End If
+
+                MessageBox.Show("执行 VBA 代码时出错: " & attempt.ErrorMessage, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Return False
+            Catch ex As Runtime.InteropServices.COMException
+                HandleVBAException(ex)
+                Return False
+            End Try
+        End Function
+
+        ''' <summary>
+        ''' 单次 VBA 执行（带安全门与结构化结果，不弹错误对话框）：
+        ''' 供 VbaAutoRepairService 反复调用。预览模式里预览对话框本身就是用户确认
+        ''' （Excel 预览内部还会跑 ScriptSafetyBlocked），所以这里只补 Deny 级拦截门，
+        ''' 不再为每一轮修复重复弹安全确认；非预览模式保持 ConfirmScriptExecution 原样。
+        ''' </summary>
+        Public Function ExecuteVbaOnce(vbaCode As String, preview As Boolean) As VbaExecutionAttempt
+            If preview Then
+                If ScriptSafetyBlocked(vbaCode, "CodeExecutionService") Then
+                    Return New VbaExecutionAttempt With {.Code = If(vbaCode, ""), .Cancelled = True}
+                End If
+                If Not _runCodePreview(vbaCode, preview) Then
+                    Return New VbaExecutionAttempt With {.Code = If(vbaCode, ""), .Cancelled = True}
+                End If
+            ElseIf Not ConfirmScriptExecution(vbaCode, "CodeExecutionService") Then
+                Return New VbaExecutionAttempt With {.Code = If(vbaCode, ""), .Cancelled = True}
+            End If
+
+            Return RunVbaInTempModule(vbaCode)
+        End Function
+
+        ''' <summary>
+        ''' 把代码注入临时模块并运行，收集错误为结构化结果；不弹错误对话框，由调用方决定如何呈现。
+        ''' </summary>
+        Private Function RunVbaInTempModule(vbaCode As String) As VbaExecutionAttempt
+            Dim attempt As New VbaExecutionAttempt With {.Code = If(vbaCode, "")}
+            Dim stopwatch = System.Diagnostics.Stopwatch.StartNew()
+
+            Try
                 Dim vbProj As VBProject = _getVBProject()
                 If vbProj Is Nothing Then
-                    Return False
+                    attempt.VbProjectUnavailable = True
+                    attempt.ErrorMessage = "无法获取VBA项目，请在信任中心设置中启用'信任对VBA项目对象模型的访问'"
+                    Return attempt
                 End If
 
                 Dim vbComp As VBComponent = Nothing
@@ -355,7 +408,9 @@ Public Class CodeExecutionService
                         If Not String.IsNullOrEmpty(procName) Then
                             _runCode(tempModuleName & "." & procName)
                         Else
-                            GlobalStatusStrip.ShowWarning("无法在代码中找到可执行的过程")
+                            ' 找不到可执行过程：修复循环可修复（让模型补全过程定义），旧路径按警告处理
+                            attempt.WarningMessage = "无法在代码中找到可执行的过程"
+                            Return attempt
                         End If
                     Else
                         ' 包装为过程
@@ -366,10 +421,11 @@ Public Class CodeExecutionService
                         _runCode(tempModuleName & ".Auto_Run")
                     End If
 
-                    Return True
+                    attempt.Success = True
+                    Return attempt
                 Catch ex As Exception
-                    MessageBox.Show("执行 VBA 代码时出错: " & ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error)
-                    Return False
+                    attempt.ErrorMessage = DescribeVbaError(ex)
+                    Return attempt
                 Finally
                     ' 删除临时模块
                     Try
@@ -380,9 +436,22 @@ Public Class CodeExecutionService
                     End Try
                 End Try
             Catch ex As Runtime.InteropServices.COMException
-                HandleVBAException(ex)
-                Return False
+                attempt.ErrorMessage = DescribeVbaError(ex)
+                Return attempt
+            Finally
+                stopwatch.Stop()
+                attempt.DurationMs = stopwatch.ElapsedMilliseconds
             End Try
+        End Function
+
+        ''' <summary>把 VBA 执行异常整理成可进日志与提示的错误描述；信任中心问题给出明确线索。</summary>
+        Private Shared Function DescribeVbaError(ex As Exception) As String
+            Dim message = If(ex?.Message, "未知错误")
+            If message.Contains("程序访问不被信任") OrElse
+               message.Contains("Programmatic access to Visual Basic Project is not trusted") Then
+                Return "VBA 项目访问被拒绝（信任中心未开启'信任对VBA项目对象模型的访问'）: " & message
+            End If
+            Return message
         End Function
 
         ''' <summary>

@@ -2845,6 +2845,13 @@ Public MustInherit Class BaseChatControl
         Dim language As String = jsonDoc("language").ToString()
         Dim responseUuid As String = If(jsonDoc("responseUuid")?.ToString(), "")
 
+        If IsVbaLanguageRequest(language) Then
+            ' 用户运行 LLM 生成的 VBA 代码：失败时自动收集运行日志与错误，
+            ' 交给 AI 修复并重跑（每批 5 次，整批失败后询问用户是否继续）。
+            ExecuteVbaWithAutoRepairAsync(code, preview, responseUuid)
+            Return
+        End If
+
         Try
             ' 执行代码
             ExecuteCode(code, language, preview)
@@ -2860,6 +2867,55 @@ Public MustInherit Class BaseChatControl
                 ExecuteJavaScriptAsyncJS($"handleExecutionError({UtilsService.ToJsStringLiteral(responseUuid)}, {UtilsService.ToJsStringLiteral(ex.Message)})")
             End If
         End Try
+    End Sub
+
+    ''' <summary>与 CodeExecutionService.ExecuteCodeWithToolResult 同一套 VBA 语言判定口径。</summary>
+    Private Shared Function IsVbaLanguageRequest(language As String) As Boolean
+        Dim lowerLang = If(language, "").ToLowerInvariant().Trim()
+        Return lowerLang = "vb" OrElse lowerLang.Contains("vba") OrElse
+               lowerLang.Contains("vbscript") OrElse lowerLang.Contains("vbnet")
+    End Function
+
+    ''' <summary>
+    ''' VBA 自动修复主链。Async Sub 仅作 UI 事件入口使用，异常在内部消化并回执前端；
+    ''' 执行回调在宿主 UI 线程上执行 COM，修复请求经共享 AiGateway 发出。
+    ''' </summary>
+    Private Async Sub ExecuteVbaWithAutoRepairAsync(code As String, preview As Boolean, responseUuid As String)
+        Try
+            Dim result = Await VbaAutoRepairService.ExecuteWithAutoRepairAsync(
+                code,
+                Function(c) CodeExecutionService.ExecuteVbaOnce(c, preview),
+                GetOfficeAppType())
+
+            If result.Success Then
+                If result.Repairs > 0 Then
+                    GlobalStatusStrip.ShowInfo($"VBA 代码已由 AI 自动修复并执行成功（共修复 {result.Repairs} 次）")
+                    AppLogger.Info("BaseChatControl", $"VBA 自动修复成功: 执行 {result.Attempts} 次，修复 {result.Repairs} 次")
+                End If
+                NotifyExecutionFinished(responseUuid, Nothing)
+            ElseIf result.Cancelled Then
+                ' 用户在预览/确认里主动取消：保持既有语义，回执成功让前端复位按钮状态
+                NotifyExecutionFinished(responseUuid, Nothing)
+            Else
+                GlobalStatusStrip.ShowWarning($"VBA 自动修复失败: {result.LastErrorMessage}（共执行 {result.Attempts} 次，修复 {result.Repairs} 次）")
+                AppLogger.Warn("BaseChatControl", $"VBA 自动修复失败: {result.LastErrorMessage}（执行 {result.Attempts} 次，修复 {result.Repairs} 次）")
+                NotifyExecutionFinished(responseUuid, result.LastErrorMessage)
+            End If
+        Catch ex As Exception
+            Debug.WriteLine($"ExecuteVbaWithAutoRepairAsync 出错: {ex.Message}")
+            GlobalStatusStrip.ShowWarning($"VBA 自动修复出错: {ex.Message}")
+            NotifyExecutionFinished(responseUuid, ex.Message)
+        End Try
+    End Sub
+
+    ''' <summary>回执前端代码块执行结果；errorMessage 为空按成功处理（与既有 handleExecutionSuccess/Error 契约一致）。</summary>
+    Private Sub NotifyExecutionFinished(responseUuid As String, errorMessage As String)
+        If String.IsNullOrEmpty(responseUuid) Then Return
+        If String.IsNullOrEmpty(errorMessage) Then
+            ExecuteJavaScriptAsyncJS($"handleExecutionSuccess('{responseUuid}')")
+        Else
+            ExecuteJavaScriptAsyncJS($"handleExecutionError({UtilsService.ToJsStringLiteral(responseUuid)}, {UtilsService.ToJsStringLiteral(errorMessage)})")
+        End If
     End Sub
 
 

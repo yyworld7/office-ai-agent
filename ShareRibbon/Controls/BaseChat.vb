@@ -362,8 +362,8 @@ Public MustInherit Class BaseChat
         ' 根据语言类型执行不同的操作
         Select Case language.ToLower()
             Case "vba", "vb", "vbscript", "language-vba", "language-vbscript", "language-vba hljs language-vbscript", "vba hljs language-vbscript"
-                ' 执行 VBA 代码
-                ExecuteVBACode(code, preview)
+                ' 执行 VBA 代码：失败时自动收集运行日志与错误，交给 AI 修复并重跑
+                ExecuteVbaWithAutoRepairAsync(code, preview)
             Case "js", "javascript", "javascript hljs", "jscript", "language-js", "language-javascript"
                 ' 执行 JavaScript 代码
                 ExecuteJavaScript(code, preview)
@@ -375,19 +375,25 @@ Public MustInherit Class BaseChat
         End Select
     End Sub
 
-    ' 执行VBA代码 - 子类必须实现' 执行前端传来的 VBA 代码片段
-    Protected Function ExecuteVBACode(vbaCode As String, preview As Boolean) As Boolean
+    ' 单次 VBA 执行（结构化结果，不弹错误对话框）：旧执行路径已并入自动修复链，
+    ' 这里同时是修复循环的执行回调；旧调用方如需旧语义，请自行处理 attempt 的呈现。
+    Protected Function ExecuteVbaAttempt(vbaCode As String, preview As Boolean) As VbaExecutionAttempt
+        Dim attempt As New VbaExecutionAttempt With {.Code = If(vbaCode, "")}
 
         ' 注入宿主 VBA 工程前先过与 Agent 路径同一道安全门
         If preview Then
-            If CodeExecutionService.ScriptSafetyBlocked(vbaCode, "BaseChat") Then Return False
+            If CodeExecutionService.ScriptSafetyBlocked(vbaCode, "BaseChat") Then
+                attempt.Cancelled = True
+                Return attempt
+            End If
             ' 返回是否需要执行，accept-True，reject-False
             If Not RunCodePreview(vbaCode, preview) Then
-                Return True
+                attempt.Cancelled = True
+                Return attempt
             End If
-            ' 如果预览模式，直接返回
         ElseIf Not CodeExecutionService.ConfirmScriptExecution(vbaCode, "BaseChat") Then
-            Return False
+            attempt.Cancelled = True
+            Return attempt
         End If
 
         ' 获取 VBA 项目
@@ -395,7 +401,9 @@ Public MustInherit Class BaseChat
 
         ' 添加空值检查
         If vbProj Is Nothing Then
-            Return False
+            attempt.VbProjectUnavailable = True
+            attempt.ErrorMessage = "无法获取VBA项目，请在信任中心设置中启用'信任对VBA项目对象模型的访问'"
+            Return attempt
         End If
 
         Dim vbComp As VBComponent = Nothing
@@ -416,8 +424,8 @@ Public MustInherit Class BaseChat
                 If Not String.IsNullOrEmpty(procName) Then
                     RunCode(tempModuleName & "." & procName)
                 Else
-                    'MessageBox.Show("无法在代码中找到可执行的过程")
-                    GlobalStatusStrip.ShowWarning("无法在代码中找到可执行的过程")
+                    attempt.WarningMessage = "无法在代码中找到可执行的过程"
+                    Return attempt
                 End If
             Else
                 ' 代码不包含过程声明，将其包装在 Auto_Run 过程中
@@ -428,11 +436,11 @@ Public MustInherit Class BaseChat
 
                 ' 执行 Auto_Run 过程
                 RunCode(tempModuleName & ".Auto_Run")
-
             End If
 
+            attempt.Success = True
         Catch ex As Exception
-            MessageBox.Show("执行 VBA 代码时出错: " & ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            attempt.ErrorMessage = If(ex?.Message, "未知错误")
         Finally
             ' 无论成功还是失败，都删除临时模块
             Try
@@ -444,8 +452,33 @@ Public MustInherit Class BaseChat
             End Try
         End Try
 
-        Return True
+        Return attempt
     End Function
+
+    ' VBA 自动修复主链：失败 → 收集运行日志与错误 → AiGateway 修复 → 重跑；
+    ' 每批 5 次，整批失败后弹窗询问用户是否继续下一批，直到成功或用户放弃。
+    ' Async Sub 仅作 UI 事件入口使用，异常在内部消化。
+    Private Async Sub ExecuteVbaWithAutoRepairAsync(vbaCode As String, preview As Boolean)
+        Try
+            Dim result = Await VbaAutoRepairService.ExecuteWithAutoRepairAsync(
+                vbaCode,
+                Function(c) ExecuteVbaAttempt(c, preview),
+                "")
+
+            If result.Success Then
+                If result.Repairs > 0 Then
+                    GlobalStatusStrip.ShowInfo($"VBA 代码已由 AI 自动修复并执行成功（共修复 {result.Repairs} 次）")
+                End If
+            ElseIf result.Cancelled Then
+                ' 用户取消：保持旧执行路径的静默语义
+            Else
+                GlobalStatusStrip.ShowWarning($"VBA 自动修复失败: {result.LastErrorMessage}（共执行 {result.Attempts} 次，修复 {result.Repairs} 次）")
+            End If
+        Catch ex As Exception
+            Debug.WriteLine($"VBA 自动修复出错: {ex.Message}")
+            GlobalStatusStrip.ShowWarning($"VBA 自动修复出错: {ex.Message}")
+        End Try
+    End Sub
 
     ' 执行JavaScript代码 - 子类必须实现  
     Protected MustOverride Function ExecuteJavaScript(jsCode As String, preview As Boolean) As Boolean

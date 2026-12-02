@@ -97,8 +97,9 @@ tests/golden/.generated/
 # L1 真机运行记录是本地证据，依赖机器与 Key，不入库
 tests/golden/runs/
 
-# 不提交 IDE/CI 配置目录
-.github/
+# 不提交 IDE 配置目录（.github/workflows 除外：安装包构建需要 CI 入口）
+.github/*
+!.github/workflows/
 .vscode/
 .cursor/
 .trae/

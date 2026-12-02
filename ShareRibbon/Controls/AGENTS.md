@@ -29,6 +29,7 @@ Controls/
 | 普通 Chat 请求 | `Services/ChatRequestOrchestrator.vb` | 构建文本请求和历史 |
 | 路由 | `Services/ChatRoutingOrchestrator.vb` | 选择既有执行路径，不复制 Agent 逻辑 |
 | 宿主执行边界 | `Services/CodeExecutionService.vb` | 统一调度到宿主执行回调/UI 线程 |
+| VBA 运行失败自动修复 | `Services/VbaAutoRepairService.vb` | 面板执行 VBA 失败后收集运行日志与错误，经 `AiGateway` 修复并重跑；每批 5 次，超批弹窗问用户是否继续；单次执行回调来自 `CodeExecutionService.ExecuteVbaOnce` / `BaseChat.ExecuteVbaAttempt`，本服务不做 COM |
 | Streaming / MCP | `Services/HttpStreamService.vb` | 流式响应和兼容工具调用 |
 | 命令面板 / 快捷键 | `Services/CommandPaletteService.vb`、`Services/HostHotkeyWatcher.vb` | 向面板推状态、注册组合键；只发 `startAgent`，永不自己起 run |
 | 选区自动引用 | `BaseChatControl.BuildMessageWithAutoSelection` | 「要不要带选区」的唯一决策点；三端 `AppendCurrentSelectedContent` 只回答「怎么写成提示」 |

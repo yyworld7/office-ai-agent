@@ -396,6 +396,7 @@
     <Compile Include="Controls\Services\WebViewBridge.vb" />
     <Compile Include="Controls\Services\HttpStreamService.vb" />
     <Compile Include="Controls\Services\CodeExecutionService.vb" />
+    <Compile Include="Controls\Services\VbaAutoRepairService.vb" />
     <Compile Include="Controls\Services\FileParserService.vb" />
     <Compile Include="Controls\Services\ChatContextBuilder.vb" />
     <Compile Include="Controls\Services\ChatStateService.vb" />
