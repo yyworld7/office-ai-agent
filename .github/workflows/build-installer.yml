@@ -137,6 +137,32 @@ jobs:
         shell: pwsh
         run: powershell -ExecutionPolicy Bypass -File .\scripts\build-installer-prep.ps1
 
+      # vdproj 里有 4 个按裸文件名引用的程序集条目（IsDependency=FALSE，源路径相对
+      # OfficeAgent\ 目录）：本机靠 owner 手动放在 OfficeAgent\ 下的旧 DLL 满足，
+      # CI 检出后没有，pre-build validation 直接报 "Unable to find source file"。
+      # 用与 AssemblyAsmDisplayName 版本一致的 NuGet 包补齐（版本已本地核对）。
+      - name: Stage loose assembly files required by vdproj
+        shell: pwsh
+        run: |
+          $pkgs = @(
+            @{ Id = 'System.Text.Json';                    Ver = '8.0.5'; Dll = 'System.Text.Json.dll' },
+            @{ Id = 'System.Diagnostics.DiagnosticSource'; Ver = '8.0.1'; Dll = 'System.Diagnostics.DiagnosticSource.dll' },
+            @{ Id = 'System.Threading.Tasks.Dataflow';     Ver = '8.0.1'; Dll = 'System.Threading.Tasks.Dataflow.dll' },
+            @{ Id = 'System.Numerics.Vectors';             Ver = '4.6.1'; Dll = 'System.Numerics.Vectors.dll' }
+          )
+          $nuget = Join-Path $env:RUNNER_TEMP 'nuget.exe'
+          Invoke-WebRequest -Uri 'https://dist.nuget.org/win-x86-commandline/latest/nuget.exe' -OutFile $nuget
+          $pkgRoot = Join-Path $env:RUNNER_TEMP 'staging-packages'
+          foreach ($p in $pkgs) {
+            & $nuget install $p.Id -Version $p.Ver -OutputDirectory $pkgRoot -NonInteractive
+            if ($LASTEXITCODE -ne 0) { throw "nuget install $($p.Id) failed with exit $LASTEXITCODE" }
+            $src = Join-Path $pkgRoot ("{0}.{1}" -f $p.Id, $p.Ver)
+            $src = Get-ChildItem $src -Recurse -Filter $p.Dll | Where-Object { $_.FullName -match '\\net462\\' } | Select-Object -First 1
+            if (-not $src) { throw "net462 $($p.Dll) not found in package $($p.Id) $($p.Ver)" }
+            Copy-Item $src.FullName (Join-Path .\OfficeAgent $p.Dll) -Force
+            Write-Host "Staged $($p.Dll) ($($p.Ver))"
+          }
+
       - name: Build OfficeAgent.vdproj (MSI)
         shell: pwsh
         run: |
