@@ -393,6 +393,12 @@
         }
         "Entry"
         {
+        "MsmKey" = "8:_3C31E6C2A7733DDF383EF64DD41C0284"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
         "MsmKey" = "8:_3CBA91553CEFB9F43F902C6B6E3D54A6"
         "OwnerKey" = "8:_3EB4FB866E224B53824B872F5EAFE449"
         "MsmSig" = "8:_UNDEFINED"
@@ -713,6 +719,12 @@
         {
         "MsmKey" = "8:_57C17F2D957671A2D74CD09B1FB58F3F"
         "OwnerKey" = "8:_791DF33F9D584A9D8A2345C14C473635"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_597C4ACDAC7A21EF935EF6AB9BCA3C8D"
+        "OwnerKey" = "8:_UNDEFINED"
         "MsmSig" = "8:_UNDEFINED"
         }
         "Entry"
@@ -1684,6 +1696,12 @@
         "Entry"
         {
         "MsmKey" = "8:_CA686FEEA5F8D76B204DFCF6924B19ED"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_CD83F12701A0193AAFA54DA008E5B966"
         "OwnerKey" = "8:_UNDEFINED"
         "MsmSig" = "8:_UNDEFINED"
         }
@@ -7154,6 +7172,68 @@
             "IsDependency" = "11:FALSE"
             "IsolateTo" = "8:"
             }
+            
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_3C31E6C2A7733DDF383EF64DD41C0284"
+            {
+            "SourcePath" = "8:..\\ExcelAi\\bin\\Release\\ExcelAi.vsto"
+            "TargetName" = "8:ExcelAi.vsto"
+            "Tag" = "8:"
+            "Folder" = "8:_373694DF7DBB46888AF9450767318AAD"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_CD83F12701A0193AAFA54DA008E5B966"
+            {
+            "SourcePath" = "8:..\\WordAi\\bin\\Release\\WordAi.vsto"
+            "TargetName" = "8:WordAi.vsto"
+            "Tag" = "8:"
+            "Folder" = "8:_E70B76683E0241CAA71990572F17801B"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_597C4ACDAC7A21EF935EF6AB9BCA3C8D"
+            {
+            "SourcePath" = "8:..\\PowerPointAi\\bin\\Release\\PowerPointAi.vsto"
+            "TargetName" = "8:PowerPointAi.vsto"
+            "Tag" = "8:"
+            "Folder" = "8:_49B0A40901FB4F06914B7DDBD4042A11"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+
         }
         "FileType"
         {

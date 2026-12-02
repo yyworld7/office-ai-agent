@@ -133,9 +133,50 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ShareRibbon Debug build failed with exit $LASTEXITCODE" }
           if (-not (Test-Path .\ShareRibbon\obj\Debug\ShareRibbon.dll)) { throw 'obj\Debug\ShareRibbon.dll not produced' }
 
-      - name: Build code projects (Release) and audit installer inputs
+      - name: Build code projects (Release)
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File .\scripts\build-installer-prep.ps1
+        run: powershell -ExecutionPolicy Bypass -File .\scripts\build-code-projects.ps1 -Configuration Release
+
+      # VSTO 的 ClickOnce 部署清单（*.vsto）由 Microsoft.VisualStudio.Tools.Office.targets
+      # 的 VisualStudioForApplicationsBuild 目标生成（GenerateOfficeAddInManifest）。
+      # vbproj 里的 Import 条件依赖 $(MSBuildExtensionsPath) 与 $(VisualStudioVersion)
+      # 的组合，VS 2026 内部版本为 18；命令行 MSBuild 下 VisualStudioVersion 可能
+      # 不是 18.0，导致 Import 被跳过、.vsto 不生成。这里显式定位并显式传入。
+      - name: Generate VSTO deployment manifests (.vsto)
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $installPath = & $vswhere -latest -products * -property installationPath
+          $msbuild = Join-Path $installPath 'MSBuild\Current\Bin\MSBuild.exe'
+
+          # 定位 VS 自带的 VSTO OfficeTools targets（v18.0 / v17.0 …）。
+          $officeTools = Get-ChildItem -Path (Join-Path $installPath 'MSBuild\Microsoft\VisualStudio') `
+            -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^v\d+\.\d+$' } |
+            Sort-Object Name -Descending |
+            ForEach-Object { Join-Path $_.FullName 'OfficeTools\Microsoft.VisualStudio.Tools.Office.targets' } |
+            Where-Object { Test-Path -LiteralPath $_ }
+          if (-not $officeTools) { throw "Microsoft.VisualStudio.Tools.Office.targets not found under $installPath" }
+          $vstoVersion = Split-Path (Split-Path (Split-Path $officeTools[0] -Parent) -Parent) -Leaf
+          Write-Host "VSTO OfficeTools targets: $($officeTools[0]) (version $vstoVersion)"
+
+          foreach ($proj in @('ExcelAi', 'WordAi', 'PowerPointAi')) {
+            & $msbuild ".\$proj\$proj.vbproj" /t:Build /p:Configuration=Release /p:Platform=AnyCPU `
+              /p:VisualStudioVersion=$vstoVersion /v:minimal /nologo
+            if ($LASTEXITCODE -ne 0) { throw "$proj build failed with exit $LASTEXITCODE" }
+          }
+
+          foreach ($proj in @('ExcelAi', 'WordAi', 'PowerPointAi')) {
+            $vsto = ".\$proj\bin\Release\$proj.vsto"
+            if (-not (Test-Path -LiteralPath $vsto)) { throw "VSTO manifest not produced: $vsto" }
+            Write-Host "OK: $vsto ($((Get-Item $vsto).Length) bytes)"
+          }
+
+      # SourcePath 审计放在 manifest 生成之后：vdproj 现在引用了三个 .vsto，
+      # 它们的源路径是 ..\<宿主>\bin\Release\<宿主>.vsto，必须先产出才存在。
+      - name: Audit installer SourcePath inputs
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File .\build\AuditInstallerInputs.ps1
 
       # vdproj 里有 4 个按裸文件名引用的程序集条目（IsDependency=FALSE，源路径相对
       # OfficeAgent\ 目录）：本机靠 owner 手动放在 OfficeAgent\ 下的旧 DLL 满足，
@@ -196,6 +237,36 @@ jobs:
           & $devenv (Join-Path (Get-Location) 'AiHelper.sln') /Build 'Release' /Project 'OfficeAgent'
           if ($LASTEXITCODE -ne 0) { throw "devenv build of OfficeAgent failed with exit $LASTEXITCODE" }
           Get-ChildItem -Recurse -Include *.msi, *.exe -Path .\OfficeAgent | Select-Object FullName, Length
+
+      # 门禁：注册表把加载项指向 [TARGETDIR]<宿主>\<宿主>.vsto，MSI 里若没有该文件，
+      # 用户装完一打开 Office 就会报 "未能找到文件 ... .vsto"（DeploymentDownloadException）。
+      # 历史上就发生过：vdproj 里的 .vsto 条目被删掉，MSI 只剩注册表指向。
+      - name: Verify VSTO manifests are packaged into the MSI
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem -Recurse -Path .\OfficeAgent -Filter *.msi |
+            Where-Object { $_.FullName -notmatch '\\(Debug|obj)\\' } | Select-Object -First 1
+          if (-not $msi) { throw 'MSI not found for manifest verification' }
+
+          $installer = New-Object -ComObject WindowsInstaller.Installer
+          $db = $installer.GetType().InvokeMember(
+            'OpenDatabase', 'InvokeMethod', $null, $installer, @($msi.FullName, 0))
+          $view = $db.GetType().InvokeMember(
+            'OpenView', 'InvokeMethod', $null, $db, @('SELECT FileName FROM File'))
+          $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+          $names = New-Object System.Collections.Generic.List[string]
+          while ($true) {
+            $rec = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
+            if (-not $rec) { break }
+            $names.Add([string]$rec.GetType().InvokeMember('StringData', 'GetProperty', $null, $rec, 1))
+          }
+          Write-Host "MSI file entries: $($names.Count)"
+          foreach ($vsto in @('ExcelAi.vsto', 'WordAi.vsto', 'PowerPointAi.vsto')) {
+            if (-not ($names | Where-Object { $_ -like "*$vsto" })) {
+              throw "$vsto is NOT packaged into the MSI (Office would fail to load the add-in)"
+            }
+            Write-Host "OK: MSI contains $vsto"
+          }
 
       - name: Collect installer outputs
         shell: pwsh
