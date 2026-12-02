@@ -9,7 +9,8 @@
 # 说明：
 #   - VSTO 清单签名使用 scripts/ensure-vsto-temp-keys.ps1 生成的临时证书（与本地开发一致）；
 #     正式对外发布的 MSI 仍应按 README 用 build/SignArtifacts.ps1 与正式证书重新签名。
-#   - runner 镜像默认缺 VSTO 工作负载与 Installer Projects 扩展，本工作流自行补齐。
+#   - runner 镜像默认缺 VSTO 工作负载与 Installer Projects 扩展，本工作流自行补齐；
+#     补齐步骤本身容错（失败只打日志），是否真的缺由后面的代码/安装包构建判定。
 name: build-installer
 
 on:
@@ -29,43 +30,52 @@ on:
 jobs:
   msi:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Locate Visual Studio
+      # VSTO 构建任务（Office/SharePoint 工作负载）与 .NET Framework 4.7.2 目标包在
+      # runner 镜像里默认不全，用 VS 安装器补齐（modify 需要提升权限）。
+      # 已装过的组件会自动跳过；失败不阻断，交给后面的构建步骤判定。
+      - name: Install VSTO build workload and .NET Framework 4.7.2 targeting pack
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $installPath = & $vswhere -latest -products * -property installationPath
           if (-not $installPath) { throw "Visual Studio instance not found" }
           Write-Host "Visual Studio: $installPath"
-          "VS_INSTALL_PATH=$installPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      # VSTO 构建任务（Office/SharePoint build tools）与 .NET Framework 4.7.2 目标包在
-      # runner 镜像里默认不全，用 VS 安装器补齐；已装过的组件会自动跳过。
-      - name: Install VSTO build workload and .NET Framework 4.7.2 targeting pack
-        shell: pwsh
-        run: |
           $setup = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
           if (-not (Test-Path $setup)) { throw "Visual Studio setup.exe not found" }
           $args = @(
-            'modify', '--installPath', $env:VS_INSTALL_PATH,
-            '--add', 'Microsoft.VisualStudio.Workload.OfficeBuildTools',
+            'modify', '--installPath', $installPath,
+            '--add', 'Microsoft.VisualStudio.Workload.Office',
             '--add', 'Microsoft.Net.Component.4.7.2.TargetingPack',
-            '--quiet', '--norestart', '--nocache'
+            '--includeRecommended', '--quiet', '--norestart'
           )
-          $proc = Start-Process -FilePath $setup -ArgumentList $args -Wait -PassThru
+          $proc = Start-Process -FilePath $setup -ArgumentList $args -Wait -PassThru -Verb RunAs
           Write-Host "VS setup exit code: $($proc.ExitCode)"
-          if ($proc.ExitCode -notin 0, 3010, 1641) { throw "VS workload install failed with exit $($proc.ExitCode)" }
+          if ($proc.ExitCode -ne 0) {
+            Write-Host '::warning::VS workload install reported a failure; dumping bootstrapper/setup logs'
+            Get-ChildItem "$env:TEMP" -Filter 'dd_*' -ErrorAction SilentlyContinue |
+              Sort-Object LastWriteTime -Descending | Select-Object -First 4 | ForEach-Object {
+                Write-Host "===== $($_.Name) ====="
+                Get-Content $_.FullName -Tail 40 -ErrorAction SilentlyContinue
+              }
+          }
 
-      # .vdproj 需要 Microsoft Visual Studio Installer Projects 扩展。
+      # .vdproj 需要 Microsoft Visual Studio Installer Projects 扩展（机器级 VSIX，需要提升权限）。
       # 安装结果由后面的 devenv 构建兜底验证：扩展缺失时 vdproj 构建会直接失败。
       - name: Install Visual Studio Installer Projects extension
         shell: pwsh
         run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $installPath = & $vswhere -latest -products * -property installationPath
+          $vsixInstaller = Join-Path $installPath 'Common7\IDE\VSIXInstaller.exe'
+          if (-not (Test-Path $vsixInstaller)) { throw "VSIXInstaller.exe not found at $vsixInstaller" }
+
           $downloadDir = Join-Path $env:RUNNER_TEMP 'vsix'
           New-Item -ItemType Directory -Force -Path $downloadDir | Out-Null
           $vsix = Join-Path $downloadDir 'InstallerProjects.vsix'
@@ -80,12 +90,10 @@ jobs:
             $gzip.CopyTo($out)
             [IO.File]::WriteAllBytes($vsix, $out.ToArray())
           }
-          $vsixInstaller = Join-Path $env:VS_INSTALL_PATH 'Common7\IDE\VSIXInstaller.exe'
-          if (-not (Test-Path $vsixInstaller)) { throw "VSIXInstaller.exe not found at $vsixInstaller" }
-          $p = Start-Process -FilePath $vsixInstaller -ArgumentList @('/quiet', '/norepair', "`"$vsix`"") -Wait -PassThru
+          $p = Start-Process -FilePath $vsixInstaller -ArgumentList @('/quiet', '/norepair', "`"$vsix`"") -Wait -PassThru -Verb RunAs
           Write-Host "VSIXInstaller exit code: $($p.ExitCode)"
           if ($p.ExitCode -notin 0, 1004, 1005, 2003, 2005) {
-            Write-Host "VSIX installer reported exit $($p.ExitCode); continuing — the vdproj build will verify."
+            Write-Host '::warning::VSIX installer reported an unexpected exit code; continuing — the vdproj build will verify.'
           }
 
       - name: Restore NuGet packages
@@ -107,7 +115,9 @@ jobs:
       - name: Build OfficeAgent.vdproj (MSI)
         shell: pwsh
         run: |
-          $devenv = Join-Path $env:VS_INSTALL_PATH 'Common7\IDE\devenv.com'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $installPath = & $vswhere -latest -products * -property installationPath
+          $devenv = Join-Path $installPath 'Common7\IDE\devenv.com'
           if (-not (Test-Path $devenv)) { throw "devenv.com not found at $devenv" }
           & $devenv (Join-Path (Get-Location) 'OfficeAgent\OfficeAgent.vdproj') /Build Release
           if ($LASTEXITCODE -ne 0) { throw "devenv build of OfficeAgent.vdproj failed with exit $LASTEXITCODE" }
