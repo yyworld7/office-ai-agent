@@ -170,16 +170,26 @@ jobs:
           $installPath = & $vswhere -latest -products * -property installationPath
           $devenv = Join-Path $installPath 'Common7\IDE\devenv.com'
           if (-not (Test-Path $devenv)) { throw "devenv.com not found at $devenv" }
-          # 命令行构建 .vdproj 必须先跑 DisableOutOfProcBuild（写当前用户的注册表键），
-          # 否则 pre-build validation 报 "HRESULT = '8000000A'"。官方 workaround，
-          # 以运行构建的同一账号执行即可（Microsoft Learn /Build (devenv.exe) 文档）。
-          $disableOop = Join-Path $installPath 'Common7\IDE\CommonExtensions\Microsoft\VSI\DisableOutOfProcBuild\DisableOutOfProcBuild.exe'
+          # 命令行构建 .vdproj 必须先关掉 out-of-proc build（写当前用户注册表键
+          # HKCU\SOFTWARE\Microsoft\VisualStudio\18.0_*_Config\MSBuild\EnableOutOfProcBuild=0），
+          # 否则 pre-build validation 报 "HRESULT = '8000000A'"。官方 workaround。
+          # 注意：DisableOutOfProcBuild.exe 必须在其所在目录内运行，否则静默失败（exit 2）。
+          $disableOopDir = Join-Path $installPath 'Common7\IDE\CommonExtensions\Microsoft\VSI\DisableOutOfProcBuild'
+          $disableOop = Join-Path $disableOopDir 'DisableOutOfProcBuild.exe'
           if (Test-Path $disableOop) {
-            $p = Start-Process -FilePath $disableOop -Wait -PassThru
+            $p = Start-Process -FilePath $disableOop -WorkingDirectory $disableOopDir -Wait -PassThru
             Write-Host "DisableOutOfProcBuild exit code: $($p.ExitCode)"
           } else {
-            Write-Host '::warning::DisableOutOfProcBuild.exe not found; continuing'
+            Write-Host '::warning::DisableOutOfProcBuild.exe not found; setting registry directly'
           }
+          # 兜底：直接写注册表（exe 需要工作目录正确，注册表写入最可靠）。
+          Get-ChildItem 'HKCU:\SOFTWARE\Microsoft\VisualStudio' -ErrorAction SilentlyContinue |
+            Where-Object { $_.PSChildName -match '^18\.0_.*_Config$' } |
+            ForEach-Object {
+              $msbuildKey = Join-Path $_.PSPath 'MSBuild'
+              New-ItemProperty -Path $msbuildKey -Name EnableOutOfProcBuild -Value 0 -PropertyType DWord -Force | Out-Null
+              Write-Host "Set EnableOutOfProcBuild=0 under HKCU\...\$($_.PSChildName)\MSBuild"
+            }
           # devenv 直接 /Build vdproj 会连带加载所在 sln，而 sln 的 Release 配置
           # 未勾选 OfficeAgent（"Project not selected to build"），必须用
           # /Project 显式指定安装项目，配置名按 sln 里的写法。
