@@ -144,8 +144,11 @@ jobs:
           $installPath = & $vswhere -latest -products * -property installationPath
           $devenv = Join-Path $installPath 'Common7\IDE\devenv.com'
           if (-not (Test-Path $devenv)) { throw "devenv.com not found at $devenv" }
-          & $devenv (Join-Path (Get-Location) 'OfficeAgent\OfficeAgent.vdproj') /Build Release
-          if ($LASTEXITCODE -ne 0) { throw "devenv build of OfficeAgent.vdproj failed with exit $LASTEXITCODE" }
+          # devenv 直接 /Build vdproj 会连带加载所在 sln，而 sln 的 Release 配置
+          # 未勾选 OfficeAgent（"Project not selected to build"），必须用
+          # /Project 显式指定安装项目，配置名按 sln 里的写法。
+          & $devenv (Join-Path (Get-Location) 'AiHelper.sln') /Build 'Release' /Project 'OfficeAgent'
+          if ($LASTEXITCODE -ne 0) { throw "devenv build of OfficeAgent failed with exit $LASTEXITCODE" }
           Get-ChildItem -Recurse -Include *.msi, *.exe -Path .\OfficeAgent | Select-Object FullName, Length
 
       - name: Collect installer outputs
