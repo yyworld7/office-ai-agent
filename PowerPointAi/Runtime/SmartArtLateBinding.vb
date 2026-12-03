@@ -85,21 +85,22 @@ Namespace OfficeRuntime
                 ' 用 VB 运行时的 late binding（走 IDispatch），这对 Office 对象模型是正确路径。
                 ' LateGet(o, objType, name, args, paramnames, CopyBack)：objType 传 Nothing
                 ' 表示运行时推断类型。
-                Return LateBinding.LateGet(target, Nothing, propertyName, Nothing, Nothing, False)
+                Return LateBinding.LateGet(target, Nothing, propertyName, Nothing, Nothing, Nothing)
             Catch
                 Return Nothing
             End Try
         End Function
 
         ''' <summary>
-        ''' 调用 COM 对象上带单个参数的方法。
+        ''' 调用 COM 对象上带单个参数的方法并取返回值；失败返回 Nothing。
         ''' </summary>
         Public Shared Function InvokeMethodWithArg(target As Object,
                                                   methodName As String,
                                                   argument As Object) As Object
             If target Is Nothing Then Return Nothing
             Try
-                Return LateBinding.LateCall(target, Nothing, methodName, New Object() {argument}, Nothing, False)
+                ' LateCall 是 Sub（无返回值）；要取方法结果用 LateGet。
+                Return LateBinding.LateGet(target, Nothing, methodName, New Object() {argument}, Nothing, Nothing)
             Catch
                 Return Nothing
             End Try
@@ -113,7 +114,7 @@ Namespace OfficeRuntime
             Try
                 ' Office 集合的 Item 是默认成员，直接 late get 即可（不同集合的 Item
                 ' 可能是方法也可能是属性，LateGet 两种都能取到）。
-                Return LateBinding.LateGet(collection, Nothing, "Item", New Object() {index}, Nothing, False)
+                Return LateBinding.LateGet(collection, Nothing, "Item", New Object() {index}, Nothing, Nothing)
             Catch
                 Return Nothing
             End Try
