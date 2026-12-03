@@ -72,6 +72,7 @@ AiHelper/
 | 声明式 Office 对象操作 | `docs/design/office-object-operation-integration.md` | 基于现有 Harness/ToolRegistry/Loop 接入动态 API 发现、通用对象操作和宿主 Executor |
 | PowerPoint Deck Agent 运行时 | `docs/design/ppt-deck-agent-runtime.md` | `CreateSlides + Scene + Observer/Verifier/Repair` 的专业设计主链 |
 | ToolResult 与视觉证据 | `docs/design/tool-result-observation.md` | Observe/Repair 合同、Diff、临时多模态证据与持久化边界 |
+| 新增功能交付（打包/兼容/验证） | `docs/skills/office-ai-addin-dev/SKILL.md` | 功能交付技能：安装加载链与 DeploymentDownloadException 排障、vdproj File+Hierarchy 双登记配方、Office 2007 PIA 12.0 兼容边界与 late-binding 成员清单、CI 验证协议与 MSI 实证方法；加功能、动安装包、修 .vsto/.dll.manifest 报错前必读 |
 | NuGet 依赖 | 各项目 `packages.config` 与根 `packages/` | 判断技术栈、依赖版本、目标框架 |
 
 ## Local AGENTS.md Files

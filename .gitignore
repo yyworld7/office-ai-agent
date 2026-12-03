@@ -71,6 +71,8 @@ docs/*
 !docs/project-issues-and-optimization-audit.md
 !docs/ai-native-harness-design.md
 !docs/ai-native-harness-implementation-design.md
+!docs/skills/
+!docs/skills/**
 !docs/design/
 !docs/design/**
 
