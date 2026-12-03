@@ -297,6 +297,12 @@
         }
         "Entry"
         {
+        "MsmKey" = "8:_2B48A2BF9FAC472594D2361AB19D1001"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
         "MsmKey" = "8:_2DFA01AF27AA59CFD0D23D8A8E7C204D"
         "OwnerKey" = "8:_UNDEFINED"
         "MsmSig" = "8:_UNDEFINED"
@@ -304,6 +310,12 @@
         "Entry"
         {
         "MsmKey" = "8:_2FD00E5BBB664C909787219E4989A367"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_30D9608B943544A993EFFC904CAABF1D"
         "OwnerKey" = "8:_UNDEFINED"
         "MsmSig" = "8:_UNDEFINED"
         }
@@ -730,6 +742,12 @@
         "Entry"
         {
         "MsmKey" = "8:_59D2A715C46C4206BF71FF921D713636"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_5B9C45A58307463AB9BF4359F1871B82"
         "OwnerKey" = "8:_UNDEFINED"
         "MsmSig" = "8:_UNDEFINED"
         }
@@ -7193,6 +7211,26 @@
             "IsDependency" = "11:FALSE"
             "IsolateTo" = "8:"
             }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_5B9C45A58307463AB9BF4359F1871B82"
+            {
+            "SourcePath" = "8:..\\ExcelAi\\bin\\Release\\ExcelAi.dll.manifest"
+            "TargetName" = "8:ExcelAi.dll.manifest"
+            "Tag" = "8:"
+            "Folder" = "8:_373694DF7DBB46888AF9450767318AAD"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
             "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_CD83F12701A0193AAFA54DA008E5B966"
             {
             "SourcePath" = "8:..\\WordAi\\bin\\Release\\WordAi.vsto"
@@ -7213,10 +7251,50 @@
             "IsDependency" = "11:FALSE"
             "IsolateTo" = "8:"
             }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_30D9608B943544A993EFFC904CAABF1D"
+            {
+            "SourcePath" = "8:..\\WordAi\\bin\\Release\\WordAi.dll.manifest"
+            "TargetName" = "8:WordAi.dll.manifest"
+            "Tag" = "8:"
+            "Folder" = "8:_E70B76683E0241CAA71990572F17801B"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
             "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_597C4ACDAC7A21EF935EF6AB9BCA3C8D"
             {
             "SourcePath" = "8:..\\PowerPointAi\\bin\\Release\\PowerPointAi.vsto"
             "TargetName" = "8:PowerPointAi.vsto"
+            "Tag" = "8:"
+            "Folder" = "8:_49B0A40901FB4F06914B7DDBD4042A11"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_2B48A2BF9FAC472594D2361AB19D1001"
+            {
+            "SourcePath" = "8:..\\PowerPointAi\\bin\\Release\\PowerPointAi.dll.manifest"
+            "TargetName" = "8:PowerPointAi.dll.manifest"
             "Tag" = "8:"
             "Folder" = "8:_49B0A40901FB4F06914B7DDBD4042A11"
             "Condition" = "8:"

@@ -192,6 +192,12 @@ jobs:
             $vsto = ".\$proj\bin\Release\$proj.vsto"
             if (-not (Test-Path -LiteralPath $vsto)) { throw "VSTO manifest not produced: $vsto" }
             Write-Host "OK: $vsto ($((Get-Item $vsto).Length) bytes)"
+            # .vsto 部署清单引用同目录的 <宿主>.dll.manifest（应用程序清单）；
+            # vdproj 现在把它打进 MSI，缺了它 Office 会报
+            # "DeploymentDownloadException: 下载 <宿主>.dll.manifest 未成功"。
+            $appManifest = ".\$proj\bin\Release\$proj.dll.manifest"
+            if (-not (Test-Path -LiteralPath $appManifest)) { throw "VSTO application manifest not produced: $appManifest" }
+            Write-Host "OK: $appManifest ($((Get-Item $appManifest).Length) bytes)"
           }
 
       # SourcePath 审计放在 manifest 生成之后：vdproj 现在引用了三个 .vsto，
@@ -288,6 +294,16 @@ jobs:
               throw "$vsto is NOT packaged into the MSI (Office would fail to load the add-in)"
             }
             Write-Host "OK: MSI contains $vsto"
+          }
+          # .vsto 引用同目录的 <宿主>.dll.manifest；缺了它 Office 报
+          # "DeploymentDownloadException: 下载 <宿主>.dll.manifest 未成功"。
+          # 历史上 .vsto 与 .dll.manifest 两类条目在 969d547 里被一起删掉，
+          # .vsto 先恢复了，.dll.manifest 漏网——这里两类都点名验证。
+          foreach ($appManifest in @('ExcelAi.dll.manifest', 'WordAi.dll.manifest', 'PowerPointAi.dll.manifest')) {
+            if (-not ($names | Where-Object { $_ -like "*$appManifest" })) {
+              throw "$appManifest is NOT packaged into the MSI (Office would fail to download the application manifest)"
+            }
+            Write-Host "OK: MSI contains $appManifest"
           }
 
       - name: Collect installer outputs
