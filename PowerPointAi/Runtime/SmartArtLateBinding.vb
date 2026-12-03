@@ -14,8 +14,9 @@
 ' </remarks>
 Imports System
 Imports System.Reflection
+Imports Microsoft.VisualBasic.CompilerServices
 
-Namespace PowerPointAi.Runtime
+Namespace OfficeRuntime
 
     ''' <summary>
     ''' Office 2007 没有 SmartArt PIA 类型时的 late-binding 辅助。
@@ -46,11 +47,18 @@ Namespace PowerPointAi.Runtime
                 End Try
             Next
             If resolved Is Nothing Then
-                Try
-                    Dim officeAssembly = Assembly.Load("office, Version=12.0.0.0, Culture=neutral, PublicKeyToken=71e9bce111e9429c")
-                    resolved = officeAssembly.GetType(typeName, throwOnError:=False, ignoreCase:=False)
-                Catch
-                End Try
+                ' Office 2007 的 PIA 是 12.0、Office 2013+ 的是 15.0，两套都试。
+                Dim officeCandidates As String() = {
+                    "office, Version=12.0.0.0, Culture=neutral, PublicKeyToken=71e9bce111e9429c",
+                    "office, Version=15.0.0.0, Culture=neutral, PublicKeyToken=71e9bce111e9429c"}
+                For Each fullName In officeCandidates
+                    Try
+                        Dim officeAssembly = Assembly.Load(fullName)
+                        resolved = officeAssembly.GetType(typeName, throwOnError:=False, ignoreCase:=False)
+                        If resolved IsNot Nothing Then Exit For
+                    Catch
+                    End Try
+                Next
             End If
 
             _typeCache(typeName) = resolved
@@ -73,30 +81,23 @@ Namespace PowerPointAi.Runtime
         Public Shared Function GetProperty(target As Object, propertyName As String) As Object
             If target Is Nothing Then Return Nothing
             Try
-                Return target.GetType().InvokeMember(propertyName,
-                                                     BindingFlags.GetProperty,
-                                                     Nothing, target, Nothing)
+                ' COM 对象的 GetType() 返回 System.__ComObject，不能直接 InvokeMember；
+                ' 用 VB 运行时的 late binding（走 IDispatch），这对 Office 对象模型是正确路径。
+                Return LateBinding.LateGet(target, propertyName, Nothing)
             Catch
                 Return Nothing
             End Try
         End Function
 
         ''' <summary>
-        ''' 调用 COM 对象的方法；失败返回 Nothing。
+        ''' 调用 COM 对象上带单个参数的方法。
         ''' </summary>
-        Public Shared Function InvokeMethod(target As Object,
-                                           methodName As String,
-                                           Optional ByVal args() As Object() = Nothing) As Object
+        Public Shared Function InvokeMethodWithArg(target As Object,
+                                                  methodName As String,
+                                                  argument As Object) As Object
             If target Is Nothing Then Return Nothing
             Try
-                If args Is Nothing Then
-                    Return target.GetType().InvokeMember(methodName,
-                                                          BindingFlags.InvokeMethod,
-                                                          Nothing, target, Nothing)
-                End If
-                Return target.GetType().InvokeMember(methodName,
-                                                      BindingFlags.InvokeMethod,
-                                                      Nothing, target, args)
+                Return LateBinding.LateCall(target, methodName, New Object() {argument}, Nothing)
             Catch
                 Return Nothing
             End Try
@@ -108,11 +109,9 @@ Namespace PowerPointAi.Runtime
         Public Shared Function GetItem(collection As Object, index As Integer) As Object
             If collection Is Nothing Then Return Nothing
             Try
-                Dim items = GetProperty(collection, "Item")
-                If items Is Nothing Then Return Nothing
-                Return items.GetType().InvokeMember("Item",
-                                                     BindingFlags.GetProperty,
-                                                     Nothing, items, New Object() {index})
+                ' Office 集合的 Item 是默认成员，直接 late get 即可（不同集合的 Item
+                ' 可能是方法也可能是属性，LateGet 两种都能取到）。
+                Return LateBinding.LateGet(collection, "Item", New Object() {index}, Nothing)
             Catch
                 Return Nothing
             End Try

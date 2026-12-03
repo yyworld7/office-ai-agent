@@ -146,6 +146,9 @@ Namespace OfficeRuntime
         Private Shared Function GetInitialCatalogTypes() As IEnumerable(Of Type)
             Dim powerPointAssembly = ResolveInteropAssembly("Microsoft.Office.Interop.PowerPoint")
             Dim officeAssembly = ResolveInteropAssembly("office")
+            ' SmartArt / SmartArtNode / SmartArtNodes 只在 Office 2010+ 的 PIA 里存在，
+            ' Office 2007 的 PIA 没有这些类型。这里不写编译期回退（GetType(...)），
+            ' 改为纯运行时解析：Office 2010+ 上照旧出现在目录里，Office 2007 上该类型缺席。
             Dim result As New List(Of Type) From {
                 ResolveCatalogType(powerPointAssembly, "Microsoft.Office.Interop.PowerPoint._Presentation", GetType(PowerPoint.Presentation)),
                 ResolveCatalogType(powerPointAssembly, "Microsoft.Office.Interop.PowerPoint.Slides", GetType(PowerPoint.Slides)),
@@ -156,9 +159,6 @@ Namespace OfficeRuntime
                 ResolveCatalogType(powerPointAssembly, "Microsoft.Office.Interop.PowerPoint.TextRange", GetType(PowerPoint.TextRange)),
                 ResolveCatalogType(officeAssembly, "Microsoft.Office.Core.TextFrame2", GetType(Microsoft.Office.Core.TextFrame2)),
                 ResolveCatalogType(officeAssembly, "Microsoft.Office.Core.TextRange2", GetType(Microsoft.Office.Core.TextRange2)),
-                ' SmartArt / SmartArtNode / SmartArtNodes 只在 Office 2010+ 的 PIA 里存在，
-                ' Office 2007 的 PIA 没有这些类型。这里不写编译期回退（GetType(...)），
-                ' 改为纯运行时解析：Office 2010+ 上照旧出现在目录里，Office 2007 上该类型缺席。
                 ResolveCatalogType(officeAssembly, "Microsoft.Office.Core.SmartArt"),
                 ResolveCatalogType(officeAssembly, "Microsoft.Office.Core.SmartArtNodes"),
                 ResolveCatalogType(officeAssembly, "Microsoft.Office.Core.SmartArtNode")
@@ -190,10 +190,25 @@ Namespace OfficeRuntime
             Next
 
             Try
-                Dim fullName = If(String.Equals(simpleName, "Microsoft.Office.Interop.PowerPoint", StringComparison.OrdinalIgnoreCase),
-                                  "Microsoft.Office.Interop.PowerPoint, Version=15.0.0.0, Culture=neutral, PublicKeyToken=71e9bce111e9429c",
-                                  "office, Version=15.0.0.0, Culture=neutral, PublicKeyToken=71e9bce111e9429c")
-                Return Assembly.Load(fullName)
+                ' 按强名称兜底加载。两个 PIA 套件（Office 2007 的 12.0 与 Office 2013+ 的 15.0）
+                ' 的类型在编译期已内联进宿主程序集，这条路径只在运行时确实存在对应程序集时命中；
+                ' 两种版本都试，谁在机器上就用谁。
+                Dim candidates As String()
+                If String.Equals(simpleName, "Microsoft.Office.Interop.PowerPoint", StringComparison.OrdinalIgnoreCase) Then
+                    candidates = New String() {
+                        "Microsoft.Office.Interop.PowerPoint, Version=12.0.0.0, Culture=neutral, PublicKeyToken=71e9bce111e9429c",
+                        "Microsoft.Office.Interop.PowerPoint, Version=15.0.0.0, Culture=neutral, PublicKeyToken=71e9bce111e9429c"}
+                Else
+                    candidates = New String() {
+                        "office, Version=12.0.0.0, Culture=neutral, PublicKeyToken=71e9bce111e9429c",
+                        "office, Version=15.0.0.0, Culture=neutral, PublicKeyToken=71e9bce111e9429c"}
+                End If
+                For Each fullName In candidates
+                    Try
+                        Return Assembly.Load(fullName)
+                    Catch
+                    End Try
+                Next
             Catch
             End Try
 

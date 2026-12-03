@@ -368,7 +368,7 @@ Namespace OfficeRuntime
                     key = "urn:microsoft.com/office/officeart/2005/8/layout/process1"
                 End If
                 Try
-                    Dim direct = SmartArtLateBinding.InvokeMethod(layouts, "Item", New Object() {key})
+                    Dim direct = SmartArtLateBinding.InvokeMethodWithArg(layouts, "Item", key)
                     If direct IsNot Nothing Then Return direct
                 Catch
                 End Try
