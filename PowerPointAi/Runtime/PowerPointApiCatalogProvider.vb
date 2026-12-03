@@ -156,9 +156,12 @@ Namespace OfficeRuntime
                 ResolveCatalogType(powerPointAssembly, "Microsoft.Office.Interop.PowerPoint.TextRange", GetType(PowerPoint.TextRange)),
                 ResolveCatalogType(officeAssembly, "Microsoft.Office.Core.TextFrame2", GetType(Microsoft.Office.Core.TextFrame2)),
                 ResolveCatalogType(officeAssembly, "Microsoft.Office.Core.TextRange2", GetType(Microsoft.Office.Core.TextRange2)),
-                ResolveCatalogType(officeAssembly, "Microsoft.Office.Core.SmartArt", GetType(Microsoft.Office.Core.SmartArt)),
-                ResolveCatalogType(officeAssembly, "Microsoft.Office.Core.SmartArtNodes", GetType(Microsoft.Office.Core.SmartArtNodes)),
-                ResolveCatalogType(officeAssembly, "Microsoft.Office.Core.SmartArtNode", GetType(Microsoft.Office.Core.SmartArtNode))
+                ' SmartArt / SmartArtNode / SmartArtNodes 只在 Office 2010+ 的 PIA 里存在，
+                ' Office 2007 的 PIA 没有这些类型。这里不写编译期回退（GetType(...)），
+                ' 改为纯运行时解析：Office 2010+ 上照旧出现在目录里，Office 2007 上该类型缺席。
+                ResolveCatalogType(officeAssembly, "Microsoft.Office.Core.SmartArt"),
+                ResolveCatalogType(officeAssembly, "Microsoft.Office.Core.SmartArtNodes"),
+                ResolveCatalogType(officeAssembly, "Microsoft.Office.Core.SmartArtNode")
             }
             Return result.Where(Function(item) item IsNot Nothing).
                           GroupBy(Function(item) item.FullName, StringComparer.Ordinal).
@@ -167,7 +170,7 @@ Namespace OfficeRuntime
 
         Private Shared Function ResolveCatalogType(interopAssembly As Assembly,
                                                    fullTypeName As String,
-                                                   embeddedFallback As Type) As Type
+                                                   Optional embeddedFallback As Type = Nothing) As Type
             If interopAssembly IsNot Nothing Then
                 Try
                     Dim resolved = interopAssembly.GetType(fullTypeName, throwOnError:=False, ignoreCase:=False)

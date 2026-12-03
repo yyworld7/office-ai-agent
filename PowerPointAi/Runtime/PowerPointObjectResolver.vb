@@ -153,9 +153,9 @@ Namespace OfficeRuntime
                     Case "smartart"
                         If Not TypeOf current Is PowerPoint.Shape Then ThrowTypeMismatch("SmartArt", current)
                         Dim shape = DirectCast(current, PowerPoint.Shape)
-                        Dim smartArt As SmartArt = Nothing
+                        Dim smartArt As Object = Nothing
                         Try
-                            smartArt = shape.SmartArt
+                            smartArt = SmartArtLateBinding.GetProperty(shape, "SmartArt")
                         Catch
                         End Try
                         If smartArt Is Nothing Then ThrowNotFound("SmartArt", 0)
@@ -164,11 +164,11 @@ Namespace OfficeRuntime
                         resolved.ObjectKind = "SmartArt"
 
                     Case "nodes"
-                        Dim nodes As SmartArtNodes = Nothing
-                        If TypeOf current Is SmartArt Then
-                            nodes = DirectCast(current, SmartArt).Nodes
-                        ElseIf TypeOf current Is SmartArtNode Then
-                            nodes = DirectCast(current, SmartArtNode).Nodes
+                        Dim nodes As Object = Nothing
+                        If SmartArtLateBinding.IsOfType(current, SmartArtLateBinding.SmartArtTypeName) Then
+                            nodes = SmartArtLateBinding.GetProperty(current, "Nodes")
+                        ElseIf SmartArtLateBinding.IsOfType(current, SmartArtLateBinding.SmartArtNodeTypeName) Then
+                            nodes = SmartArtLateBinding.GetProperty(current, "Nodes")
                         Else
                             ThrowTypeMismatch("SmartArtNodes", current)
                         End If
@@ -179,8 +179,10 @@ Namespace OfficeRuntime
                         If HasIndex(segments, index + 1) Then
                             index += 1
                             Dim nodeIndex = ParseIndex(segments(index), "SmartArt node")
-                            If nodeIndex < 1 OrElse nodeIndex > nodes.Count Then ThrowNotFound("SmartArt node", nodeIndex)
-                            Dim node = nodes.Item(nodeIndex)
+                            Dim nodeCount = SmartArtLateBinding.GetCount(nodes)
+                            If nodeIndex < 1 OrElse nodeIndex > nodeCount Then ThrowNotFound("SmartArt node", nodeIndex)
+                            Dim node = SmartArtLateBinding.GetItem(nodes, nodeIndex)
+                            If node Is Nothing Then ThrowNotFound("SmartArt node", nodeIndex)
                             resolved.Track(node)
                             current = node
                             resolved.ObjectKind = "SmartArtNode"
@@ -194,14 +196,15 @@ Namespace OfficeRuntime
                         resolved.ObjectKind = "TextFrame"
 
                     Case "textframe2"
-                        Dim textFrame2 As TextFrame2 = Nothing
+                        Dim textFrame2 As Object = Nothing
                         If TypeOf current Is PowerPoint.Shape Then
                             textFrame2 = DirectCast(current, PowerPoint.Shape).TextFrame2
-                        ElseIf TypeOf current Is SmartArtNode Then
-                            textFrame2 = DirectCast(current, SmartArtNode).TextFrame2
+                        ElseIf SmartArtLateBinding.IsOfType(current, SmartArtLateBinding.SmartArtNodeTypeName) Then
+                            textFrame2 = SmartArtLateBinding.GetProperty(current, "TextFrame2")
                         Else
                             ThrowTypeMismatch("TextFrame2", current)
                         End If
+                        If textFrame2 Is Nothing Then ThrowNotFound("TextFrame2", 0)
                         resolved.Track(textFrame2)
                         current = textFrame2
                         resolved.ObjectKind = "TextFrame2"

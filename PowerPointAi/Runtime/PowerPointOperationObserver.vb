@@ -250,12 +250,12 @@ Namespace OfficeRuntime
                 snapshot("shapeCount") = DirectCast(value, PowerPoint.Shapes).Count
             ElseIf TypeOf value Is PowerPoint.Shape Then
                 CaptureShape(DirectCast(value, PowerPoint.Shape), snapshot)
-            ElseIf TypeOf value Is SmartArt Then
-                CaptureSmartArt(DirectCast(value, SmartArt), snapshot)
-            ElseIf TypeOf value Is SmartArtNodes Then
-                CaptureSmartArtNodes(DirectCast(value, SmartArtNodes), snapshot)
-            ElseIf TypeOf value Is SmartArtNode Then
-                snapshot("text") = GetNodeText(DirectCast(value, SmartArtNode))
+            ElseIf SmartArtLateBinding.IsOfType(value, SmartArtLateBinding.SmartArtTypeName) Then
+                CaptureSmartArt(value, snapshot)
+            ElseIf SmartArtLateBinding.IsOfType(value, SmartArtLateBinding.SmartArtNodesTypeName) Then
+                CaptureSmartArtNodes(value, snapshot)
+            ElseIf SmartArtLateBinding.IsOfType(value, SmartArtLateBinding.SmartArtNodeTypeName) Then
+                snapshot("text") = GetNodeText(value)
                 snapshot("textHash") = ComputeHash(snapshot("text")?.ToString())
             ElseIf TypeOf value Is TextRange2 Then
                 Dim text = If(DirectCast(value, TextRange2).Text, "")
@@ -281,41 +281,42 @@ Namespace OfficeRuntime
             snapshot("hasSmartArt") = hasSmartArt
             If Not hasSmartArt Then Return
 
-            Dim smartArt As SmartArt = Nothing
+            Dim smartArt As Object = Nothing
             Try
-                smartArt = shape.SmartArt
+                smartArt = SmartArtLateBinding.GetProperty(shape, "SmartArt")
                 If smartArt IsNot Nothing Then CaptureSmartArt(smartArt, snapshot)
             Finally
                 ReleaseCom(smartArt)
             End Try
         End Sub
 
-        Private Shared Sub CaptureSmartArt(smartArt As SmartArt, snapshot As JObject)
-            Dim layout As SmartArtLayout = Nothing
-            Dim nodes As SmartArtNodes = Nothing
+        Private Shared Sub CaptureSmartArt(smartArt As Object, snapshot As JObject)
+            Dim layout As Object = Nothing
+            Dim nodes As Object = Nothing
             Try
-                layout = smartArt.Layout
-                If layout IsNot Nothing Then snapshot("smartArtLayoutId") = If(layout.Id, "")
+                layout = SmartArtLateBinding.GetProperty(smartArt, "Layout")
+                If layout IsNot Nothing Then snapshot("smartArtLayoutId") = If(SmartArtLateBinding.GetProperty(layout, "Id"), "")
             Catch
             Finally
                 ReleaseCom(layout)
             End Try
 
             Try
-                nodes = smartArt.AllNodes
+                nodes = SmartArtLateBinding.GetProperty(smartArt, "AllNodes")
                 If nodes IsNot Nothing Then CaptureSmartArtNodes(nodes, snapshot)
             Finally
                 ReleaseCom(nodes)
             End Try
         End Sub
 
-        Private Shared Sub CaptureSmartArtNodes(nodes As SmartArtNodes, snapshot As JObject)
+        Private Shared Sub CaptureSmartArtNodes(nodes As Object, snapshot As JObject)
             Dim texts As New List(Of String)()
-            snapshot("nodeCount") = nodes.Count
-            For index = 1 To nodes.Count
-                Dim node As SmartArtNode = Nothing
+            Dim nodeCount = SmartArtLateBinding.GetCount(nodes)
+            snapshot("nodeCount") = nodeCount
+            For index = 1 To nodeCount
+                Dim node As Object = Nothing
                 Try
-                    node = nodes.Item(index)
+                    node = SmartArtLateBinding.GetItem(nodes, index)
                     texts.Add(GetNodeText(node))
                 Catch
                     texts.Add("")
@@ -328,15 +329,15 @@ Namespace OfficeRuntime
             snapshot("nodeTextHash") = ComputeHash(combined)
         End Sub
 
-        Private Shared Function GetNodeText(node As SmartArtNode) As String
+        Private Shared Function GetNodeText(node As Object) As String
             If node Is Nothing Then Return ""
-            Dim frame As TextFrame2 = Nothing
-            Dim range As TextRange2 = Nothing
+            Dim frame As Object = Nothing
+            Dim range As Object = Nothing
             Try
-                frame = node.TextFrame2
+                frame = SmartArtLateBinding.GetProperty(node, "TextFrame2")
                 If frame Is Nothing Then Return ""
-                range = frame.TextRange
-                Return If(range?.Text, "")
+                range = SmartArtLateBinding.GetProperty(frame, "TextRange")
+                Return If(SmartArtLateBinding.GetProperty(range, "Text"), "")
             Catch
                 Return ""
             Finally

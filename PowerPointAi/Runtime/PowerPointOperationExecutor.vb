@@ -339,7 +339,7 @@ Namespace OfficeRuntime
                                                    $"Unsupported argument type {expectedType.FullName}")
         End Function
 
-        Private Shared Function ResolveSmartArtLayout(token As JToken) As SmartArtLayout
+        Private Shared Function ResolveSmartArtLayout(token As JToken) As Object
             Dim key As Object = Nothing
             If token.Type = JTokenType.Integer Then
                 key = token.Value(Of Integer)()
@@ -358,9 +358,9 @@ Namespace OfficeRuntime
                                                        "SmartArtLayout requires an index, layoutId, id, or name")
             End If
 
-            Dim layouts As SmartArtLayouts = Nothing
+            Dim layouts As Object = Nothing
             Try
-                layouts = Globals.ThisAddIn.Application.SmartArtLayouts
+                layouts = SmartArtLateBinding.GetProperty(Globals.ThisAddIn.Application, "SmartArtLayouts")
                 If layouts Is Nothing Then Throw New PowerPointOperationException(ExceptionClassifier.CodeObjectNotFound, "SmartArt layouts are unavailable")
                 Dim semanticKey = NormalizeLayoutKey(key.ToString())
                 If semanticKey = "basicprocess" OrElse semanticKey = "process" OrElse
@@ -368,7 +368,7 @@ Namespace OfficeRuntime
                     key = "urn:microsoft.com/office/officeart/2005/8/layout/process1"
                 End If
                 Try
-                    Dim direct = layouts.Item(key)
+                    Dim direct = SmartArtLateBinding.InvokeMethod(layouts, "Item", New Object() {key})
                     If direct IsNot Nothing Then Return direct
                 Catch
                 End Try
@@ -379,13 +379,17 @@ Namespace OfficeRuntime
                     Throw New PowerPointOperationException(ExceptionClassifier.CodeOperationSchemaInvalid,
                                                            "SmartArt layout key cannot be empty")
                 End If
-                For index = 1 To layouts.Count
-                    Dim candidate As SmartArtLayout = Nothing
+                Dim layoutCount = SmartArtLateBinding.GetCount(layouts)
+                For index = 1 To layoutCount
+                    Dim candidate As Object = Nothing
                     Try
-                        candidate = layouts.Item(index)
-                        If String.Equals(candidate.Id, search, StringComparison.OrdinalIgnoreCase) OrElse
-                           String.Equals(candidate.Name, search, StringComparison.OrdinalIgnoreCase) OrElse
-                           NormalizeLayoutKey(candidate.Name).IndexOf(normalizedSearch, StringComparison.OrdinalIgnoreCase) >= 0 Then
+                        candidate = SmartArtLateBinding.GetItem(layouts, index)
+                        If candidate Is Nothing Then Continue For
+                        Dim candidateId = SmartArtLateBinding.GetProperty(candidate, "Id")
+                        Dim candidateName = SmartArtLateBinding.GetProperty(candidate, "Name")
+                        If String.Equals(If(candidateId, ""), search, StringComparison.OrdinalIgnoreCase) OrElse
+                           String.Equals(If(candidateName, ""), search, StringComparison.OrdinalIgnoreCase) OrElse
+                           NormalizeLayoutKey(If(candidateName, "")).IndexOf(normalizedSearch, StringComparison.OrdinalIgnoreCase) >= 0 Then
                             Return candidate
                         End If
                     Catch
@@ -438,12 +442,14 @@ Namespace OfficeRuntime
                     End Try
                 Next
             End If
-            If TypeOf returnValue Is SmartArtNode AndAlso TypeOf target Is SmartArtNodes Then
-                Dim nodes = DirectCast(target, SmartArtNodes)
-                For index = 1 To nodes.Count
-                    Dim candidate As SmartArtNode = Nothing
+            If SmartArtLateBinding.IsOfType(returnValue, SmartArtLateBinding.SmartArtNodeTypeName) AndAlso
+               SmartArtLateBinding.IsOfType(target, SmartArtLateBinding.SmartArtNodesTypeName) Then
+                Dim nodes = target
+                Dim nodeCount = SmartArtLateBinding.GetCount(nodes)
+                For index = 1 To nodeCount
+                    Dim candidate As Object = Nothing
                     Try
-                        candidate = nodes.Item(index)
+                        candidate = SmartArtLateBinding.GetItem(nodes, index)
                         If ComIdentityEquals(candidate, returnValue) Then Return operation.TargetRef.TrimEnd("/"c) & "/" & index
                     Finally
                         If Not Object.ReferenceEquals(candidate, returnValue) Then ReleaseCom(candidate)
