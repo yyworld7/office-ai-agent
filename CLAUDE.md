@@ -14,7 +14,7 @@ Office AI 智能体是基于 **Visual Basic.NET + VSTO + .NET Framework 4.7.2** 
 
 - **开发环境**：Windows + Visual Studio（VSTO 工作负载）+ .NET Framework 4.7.2
 - **语言**：Visual Basic.NET
-- **Office 集成**：VSTO，支持 Microsoft Office 2016+ / WPS Office
+- **Office 集成**：VSTO，支持 Microsoft Office 2007 SP2+ / 2010 / 2013 / 2016+ / WPS Office（编译期用 Office 2007 版 PIA 12.0，兼容边界见 README「系统要求」）
 - **官网**：https://www.officeso.cn
 - **License**：Apache 2.0
 
@@ -66,7 +66,7 @@ AiHelper/
 
 - Windows + Visual Studio（带 VSTO 工作负载）
 - .NET Framework 4.7.2 targeting pack
-- Office 2016+ 或 WPS Office
+- Office 2007 SP2+ / 2010 / 2013 / 2016+ 或 WPS Office（调试 Office 2010+ 的新增对象模型成员时注意 late binding 边界，见 PowerPointAi/AGENTS.md）
 - NuGet packages 已还原
 - 构建安装包项目 `OfficeAgent/*.vdproj` 需要 Visual Studio Installer Projects 支持
 

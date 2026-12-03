@@ -91,6 +91,7 @@ PowerPointAi/
 - 临时取得的 `Presentation`、`Slides`、`Slide`、`ShapeRange`、`FillFormat`、`TextFrame2` 等 COM 对象必须在 `Finally` 中显式释放。
 - 不硬编码 Placeholder 索引；应按 `PpPlaceholderType` 查找并在写入后回读验证。
 - `Slide.Export`、字体度量、透明度、阴影、文本边界等结果可能因 PowerPoint 版本和主题不同而变化，必须以渲染后 Observer 为准。
+- Office 2007 兼容（PIA 12.0）：本项目引用的是 Office 2007 版 PIA（`Microsoft.Office.Interop.PowerPoint` 12.0 + `office` 12.0，`EmbedInteropTypes`）。不得把 PIA 升回 15.0，也不得新增强类型引用 Office 2010 才加入 PIA 的成员（`Shape.Chart`、`Shape.HasSmartArt`、`SlideShowTransition.Duration`、`SmartArt`/`SmartArtNode`/`SmartArtNodes`/`SmartArtLayout` 等）；这类成员一律走 `Runtime/SmartArtLateBinding.vb` 的 late binding 或 `CallByName`，Office 2007 上取不到时静默降级。
 
 ## CONVENTIONS
 

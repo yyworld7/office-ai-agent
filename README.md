@@ -179,15 +179,21 @@ AI: 知道在 B 列计算，不需要再问
 ### 系统要求
 
 - **操作系统**: Windows 10/11
-- **办公套件**: Microsoft Office 2016+ 或 WPS Office
+- **办公套件**: Microsoft Office 2007 SP2+ / 2010 / 2013 / 2016+ 或 WPS Office
 - **运行时**: .NET Framework 4.7.2+、Microsoft Edge WebView2 Runtime、VSTO Runtime
 - **开发环境**: Visual Studio Community 2022/2026 + VSTO 工作负载
 - **安装包构建**: `OfficeAgent/OfficeAgent.vdproj` 需要当前 Visual Studio 实例安装 `Microsoft Visual Studio Installer Projects` 扩展
 
-> **关于 Office 2007/2010**：本插件编译期引用的是 Office 2013 版 PIA
-> （`MicrosoftOfficeCore` 15.0），Office 2007 只提供 12.0 版类型库，运行时会因
-> 类型库不匹配而拒绝加载加载项。装在 Office 2007 上会看到加载项被禁用或
-> 类型库错误——请改用 Office 2013 及以上版本。
+> **Office 版本兼容**：插件编译期改用 Office 2007 版 PIA
+> （`Microsoft.Office.Interop.{Excel,Word,PowerPoint}` 12.0.4518.1014 与
+> `office` 12.0.0）。12.0 套件不带 `TypeLibVersionAttribute`，不锁定类型库
+> 版本，因此在 Office 2007 到 2016+ 上都能加载；Office 2013+ 版 PIA 带该
+> 约束，装到 Office 2007 上会因类型库版本不匹配被拒绝。
+>
+> 少数 Office 2010 才加入对象模型的成员（PowerPoint 的 `Shape.Chart`、
+> `Shape.HasSmartArt`、`SlideShowTransition.Duration`，以及 SmartArt 对象模型
+> 本身）走 late binding：Office 2010+ 上照常工作，Office 2007 上这些能力
+> 不可用（Office 2007 的对象模型本就没有），其余功能不受影响。
 >
 > 装完后如果 Office 报「未能找到文件 …\ExcelAi.vsto」，说明安装包里缺少
 > VSTO 的 ClickOnce 部署清单。它由 `Microsoft.VisualStudio.Tools.Office.targets`
