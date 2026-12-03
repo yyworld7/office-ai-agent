@@ -1,4 +1,4 @@
-﻿Imports System.Diagnostics
+Imports System.Diagnostics
 Imports System.Drawing
 Imports System.IO
 Imports System.Linq
@@ -21,6 +21,7 @@ Imports Newtonsoft.Json.Linq
 Imports PowerPointAi.Extensions
 Imports ShareRibbon.Extensions
 Imports ShareRibbon
+Imports Microsoft.VisualBasic
 Public Class ChatControl
     Inherits BaseChatControl
 
@@ -2294,7 +2295,13 @@ Public Class ChatControl
                             slide = slides(i)
                             transition = slide.SlideShowTransition
                             transition.EntryEffect = transEffect
-                            transition.Duration = duration
+                            ' SlideShowTransition.Duration 是 Office 2010 才有的成员
+                            ' （Office 2007 的对象模型没有），用 CallByName 走 late binding，
+                            ' Office 2007 上取不到时忽略，切换效果与其它设置照常生效。
+                            Try
+                                CallByName(transition, "Duration", CallType.Set, duration)
+                            Catch
+                            End Try
                             transition.AdvanceOnClick = True
                             processedCount += 1
                         Finally
@@ -2312,7 +2319,12 @@ Public Class ChatControl
                     slide = Globals.ThisAddIn.Application.ActiveWindow.View.Slide
                     transition = slide.SlideShowTransition
                     transition.EntryEffect = transEffect
-                    transition.Duration = duration
+                    ' SlideShowTransition.Duration 是 Office 2010 才有的成员（Office 2007 没有），
+                    ' 用 CallByName 走 late binding，取不到时忽略。
+                    Try
+                        CallByName(transition, "Duration", CallType.Set, duration)
+                    Catch
+                    End Try
                     transition.AdvanceOnClick = True
                     processedCount = 1
                 Finally

@@ -275,7 +275,12 @@ Namespace OfficeRuntime
             snapshot("shapeType") = CInt(shape.Type)
             Dim hasSmartArt As Boolean = False
             Try
-                hasSmartArt = shape.HasSmartArt = MsoTriState.msoTrue
+                ' Shape.HasSmartArt 是 Office 2010 才加进 PIA 的成员（Office 2007 没有），
+                ' 走 late binding 取：Office 2010+ 照旧，Office 2007 上为 False。
+                Dim hasSmartArtValue = SmartArtLateBinding.GetProperty(shape, "HasSmartArt")
+                If hasSmartArtValue IsNot Nothing Then
+                    hasSmartArt = (CInt(hasSmartArtValue) = CInt(MsoTriState.msoTrue))
+                End If
             Catch
             End Try
             snapshot("hasSmartArt") = hasSmartArt

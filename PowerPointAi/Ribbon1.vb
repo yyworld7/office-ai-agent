@@ -1,4 +1,4 @@
-﻿' PowerPointAi\Ribbon1.vb
+' PowerPointAi\Ribbon1.vb
 Imports System.Diagnostics
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
@@ -6,6 +6,7 @@ Imports Microsoft.Office.Tools.Ribbon
 Imports Newtonsoft.Json
 Imports Newtonsoft.Json.Linq
 Imports ShareRibbon  ' 添加此引用
+Imports Microsoft.VisualBasic
 
 Public Class Ribbon1
     Inherits BaseOfficeRibbon
@@ -342,8 +343,17 @@ Public Class Ribbon1
 
                 ElseIf shape.HasChart = Microsoft.Office.Core.MsoTriState.msoTrue Then
                     ' 图表
+                    ' Shape.Chart 是 Office 2010 才加进 PIA 的成员（Office 2007 的 PIA 没有），
+                    ' 用 VB 内置的 CallByName 走 late binding 取，取不到时留空。
                     elemObj("type") = "chart"
-                    elemObj("chartType") = shape.Chart.ChartType.ToString()
+                    Try
+                        Dim chartObject = CallByName(shape, "Chart", CallType.Get)
+                        If chartObject IsNot Nothing Then
+                            Dim chartType = CallByName(chartObject, "ChartType", CallType.Get)
+                            If chartType IsNot Nothing Then elemObj("chartType") = chartType.ToString()
+                        End If
+                    Catch
+                    End Try
                     elemObj("left") = Math.Round(CDec(shape.Left), 1)
                     elemObj("top") = Math.Round(CDec(shape.Top), 1)
                     elemObj("width") = Math.Round(CDec(shape.Width), 1)

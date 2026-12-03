@@ -83,7 +83,9 @@ Namespace OfficeRuntime
             Try
                 ' COM 对象的 GetType() 返回 System.__ComObject，不能直接 InvokeMember；
                 ' 用 VB 运行时的 late binding（走 IDispatch），这对 Office 对象模型是正确路径。
-                Return LateBinding.LateGet(target, propertyName, Nothing)
+                ' LateGet(o, objType, name, args, paramnames, CopyBack)：objType 传 Nothing
+                ' 表示运行时推断类型。
+                Return LateBinding.LateGet(target, Nothing, propertyName, Nothing, Nothing, False)
             Catch
                 Return Nothing
             End Try
@@ -97,7 +99,7 @@ Namespace OfficeRuntime
                                                   argument As Object) As Object
             If target Is Nothing Then Return Nothing
             Try
-                Return LateBinding.LateCall(target, methodName, New Object() {argument}, Nothing)
+                Return LateBinding.LateCall(target, Nothing, methodName, New Object() {argument}, Nothing, False)
             Catch
                 Return Nothing
             End Try
@@ -111,7 +113,7 @@ Namespace OfficeRuntime
             Try
                 ' Office 集合的 Item 是默认成员，直接 late get 即可（不同集合的 Item
                 ' 可能是方法也可能是属性，LateGet 两种都能取到）。
-                Return LateBinding.LateGet(collection, "Item", New Object() {index}, Nothing)
+                Return LateBinding.LateGet(collection, Nothing, "Item", New Object() {index}, Nothing, False)
             Catch
                 Return Nothing
             End Try
